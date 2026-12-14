@@ -1,0 +1,10 @@
+numpy<2
+opencv-python-headless
+Pillow
+timm==0.9.16
+easydict
+PyYAML
+einops
+ftfy
+regex
+tqdm

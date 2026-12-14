@@ -1,0 +1,18 @@
+{
+  "uetrack": [
+    "https://github.com/kangben258/UETrack",
+    "fd13b0eaf16d51536008295f3b27807c69eaad50"
+  ],
+  "vipt": [
+    "https://github.com/jiawen-zhu/ViPT",
+    "f49f30186ebff5587600a61ff224bb341c0a3243"
+  ],
+  "sdstrack": [
+    "https://github.com/hoqolo/SDSTrack",
+    "822d9852fee66bdd6d9df4dcb679eebecd85e91c"
+  ],
+  "clip": [
+    "https://github.com/openai/CLIP",
+    "dcba3cb2e2827b402d2701e7e1c7d9fed8a20ef1"
+  ]
+}

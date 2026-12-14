@@ -1,0 +1,37 @@
+{
+  "uetrack_rgb_11.pt": {
+    "sha256": [
+      "c19740c0bab95992ff8afa59bbc5a212ec781ed586afc8ddc91069773a999074"
+    ]
+  },
+  "uetrack_rgbt_11.pt": {
+    "sha256": [
+      "58951e01e2d6ac0f5f6abcc6af181ee22b6a080e7b95ec41ad6cf6e3c4ecdfea"
+    ]
+  },
+  "vipt_11.pt": {
+    "sha256": [
+      "86008fec0e4c1e15d7fe8475f9380a01dbf5457b8c0d39efca475a425d1f12fa"
+    ]
+  },
+  "sdstrack_11.pt": {
+    "sha256": [
+      "2efa6b7e9c50fd774e95530079863c194d58489759464bd7a39af1d90fb7449a"
+    ]
+  },
+  "uetrack_text.json": {
+    "sha256": [
+      "188da2679ba372623214fd24e64f36bb8c2c9357d1cdf5ce735c4295acf27b91"
+    ]
+  },
+  "coast_11.pt": {
+    "sha256": [
+      "289fced28cb5fbf7cf5d5627338c22e1251b32b171d783adc8381b07e19ea854"
+    ]
+  },
+  "quality_11.pt": {
+    "sha256": [
+      "dc0fbaa9afb29f96de7470439a424e7fb9fd8f158aadd1a7aa004978c7a3dfd0"
+    ]
+  }
+}

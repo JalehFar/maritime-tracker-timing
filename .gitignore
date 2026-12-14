@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.partial
+weights/*.pt
+weights/*.pth
+weights/*.safetensors
+results/
+JETSON_RESULTS.csv
+JETSON_RESULTS.md
+reference_local/
+release-assets/
+weights/uetrack_text.json
+authors/
+approved-assets/
+private-sample/
