@@ -14,5 +14,17 @@
   "clip": [
     "https://github.com/openai/CLIP",
     "dcba3cb2e2827b402d2701e7e1c7d9fed8a20ef1"
+  ],
+  "sam2": [
+    "https://github.com/facebookresearch/sam2",
+    "2b90b9f5ceec907a1c18123530e92e794ad901a4"
+  ],
+  "efficienttam": [
+    "https://github.com/yformer/EfficientTAM",
+    "abcd061ebd3cc6e7527d152d75b890126aaa53f6"
+  ],
+  "edgetam": [
+    "https://github.com/facebookresearch/EdgeTAM",
+    "7711e012a30a2402c4eaab637bdb00a521302c91"
   ]
 }

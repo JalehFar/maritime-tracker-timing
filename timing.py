@@ -12,7 +12,8 @@ import sys
 import time
 
 ROOT=Path(__file__).resolve().parent
-MODELS=('uetrack-rgb','uetrack-rgbt','coast','paper-candidate','vipt','sdstrack')
+SEGMENTATION_MODELS = ('sam2', 'efficienttam', 'edgetam')
+MODELS = ('uetrack-rgb', 'uetrack-rgbt', 'coast', 'paper-candidate', 'vipt', 'sdstrack', *SEGMENTATION_MODELS)
 WARMUP=100
 MEASURED=1000
 FIELDS=('tracker','scope','device','jetpack','cuda','tensorrt','torch','power_mode','jetson_clocks',
@@ -56,6 +57,91 @@ def environment(device):
                 power_mode=power.replace('\n',' / ') or 'unavailable',jetson_clocks=locked,
                 raw_jetson_clocks=clocks,l4t=Path('/etc/nv_tegra_release').read_text().strip() if Path('/etc/nv_tegra_release').is_file() else '')
 
+def measure(scope, op, device, prepare=lambda _: None):
+    import numpy as np
+    import torch
+
+    if device.type == 'cuda':
+        torch.cuda.reset_peak_memory_stats(device)
+    times = []
+    for i in range(WARMUP + MEASURED):
+        prepare(i)
+        if device.type == 'cuda':
+            torch.cuda.synchronize(device)
+        start = time.perf_counter()
+        op(i)
+        if device.type == 'cuda':
+            torch.cuda.synchronize(device)
+        if i >= WARMUP:
+            times.append(time.perf_counter() - start)
+    return dict(scope=scope, median_ms=1000 * float(np.median(times)),
+                p90_ms=1000 * float(np.percentile(times, 90)), fps=len(times) / sum(times),
+                peak_allocated_mib=(torch.cuda.max_memory_allocated(device) / 2**20 if device.type == 'cuda' else ''),
+                peak_reserved_mib=(torch.cuda.max_memory_reserved(device) / 2**20 if device.type == 'cuda' else ''))
+
+
+def segmentation_benchmark(args, device, images, first, ids):
+    from contextlib import nullcontext
+    import numpy as np
+    import torch
+    from fetch_weights import verify
+    from tracking.segmentation import PRESETS, SegmentationTracker
+
+    checkpoint = verify(args.weights, PRESETS[args.worker][0])
+    precision = torch.autocast('cuda', dtype=torch.bfloat16) if device.type == 'cuda' else nullcontext()
+    with torch.inference_mode(), precision:
+        tracker = SegmentationTracker(args.worker, args.author_root, checkpoint, device, images, first)
+        stats = []
+        if not (args.check_only or args.reference_write):
+            for scope, prepared in (('network-only', True), ('end-to-end', False)):
+                def prepare(i):
+                    if i % (len(ids) - 1) == 0:
+                        tracker.reset(prepared=prepared)
+
+                def operation(i):
+                    return tracker.step(i % (len(ids) - 1) + 1, box=not prepared)
+
+                stats.append(measure(scope, operation, device, prepare))
+        tracker.reset(prepared=False)
+        boxes = np.full((len(ids), 4), np.nan, dtype=np.float32)
+        boxes[0] = first
+        for i in range(1, len(ids)):
+            boxes[i] = tracker.step(i, box=True)
+    return complete_rows(args, stats, ids, boxes)
+
+
+def complete_rows(a, stats, ids, boxes):
+    import numpy as np
+    import torch
+
+    reference = a.reference / f'{a.worker}.csv'
+    if a.check_only:
+        print(f'Usable boxes: {np.isfinite(boxes).all(1).sum()}/{len(ids)}')
+        return []
+    if a.reference_write:
+        if 'A5000' not in torch.cuda.get_device_name(0):
+            raise RuntimeError('Reference generation requires an A5000.')
+        from run_tracking import write_boxes
+        reference.parent.mkdir(parents=True, exist_ok=True)
+        write_boxes(reference, ids, boxes)
+        return []
+    if reference.is_file():
+        with reference.open(newline='') as file:
+            rows = list(csv.DictReader(file))
+        if [int(row['frame']) for row in rows] != ids:
+            raise ValueError('Reference frame indices differ from the timing sequence.')
+        expected = np.array([[float(row[key]) if row[key] else np.nan for key in ('x', 'y', 'w', 'h')] for row in rows])
+        actual_mask, expected_mask = np.isfinite(boxes).all(1), np.isfinite(expected).all(1)
+        overlap = actual_mask & expected_mask
+        difference = float(np.abs(boxes[overlap] - expected[overlap]).max()) if overlap.any() else ''
+        mismatches = int((actual_mask != expected_mask).sum())
+        status = 'compared'
+    else:
+        status, difference, mismatches = 'A5000 reference unavailable', '', ''
+    return [dict(**row, max_reference_px=difference, missing_box_mismatches=mismatches,
+                 reference_status=status, error=None) for row in stats]
+
+
 def benchmark(args):
     import cv2
     import numpy as np
@@ -76,6 +162,10 @@ def benchmark(args):
     clip=sequence(a.sequence)
     rgb,thermal,rig,first,ids=clip
     color=[pixels(p) for p in rgb]
+    if len(ids) < 2:
+        raise ValueError('The timing sequence needs at least two frames.')
+    if a.worker in SEGMENTATION_MODELS:
+        return segmentation_benchmark(a, device, color, first, ids)
     ir=[pixels(p) for p in thermal]
     proposed=a.worker=='paper-candidate'
     special=a.worker in ('coast','paper-candidate')
@@ -140,36 +230,13 @@ def benchmark(args):
         t.state=coords[0].cpu().numpy()
         return t.state.copy()
 
-    def sync():
-        if device.type=='cuda':
-            torch.cuda.synchronize()
-
-    def peak_reset():
-        if device.type=='cuda':
-            torch.cuda.reset_peak_memory_stats()
-
-    def measured(scope,op,prepare=lambda _:None):
-        peak_reset()
-        ts=[]
-        for i in range(WARMUP+MEASURED):
-            prepare(i)
-            sync()
-            start=time.perf_counter()
-            op(i)
-            sync()
-            if i>=WARMUP:
-                ts.append(time.perf_counter()-start)
-        return dict(scope=scope,median_ms=1000*float(np.median(ts)),p90_ms=1000*float(np.percentile(ts,90)),
-                    fps=len(ts)/sum(ts),peak_allocated_mib=(torch.cuda.max_memory_allocated()/2**20 if device.type=='cuda' else ''),
-                    peak_reserved_mib=(torch.cuda.max_memory_reserved()/2**20 if device.type=='cuda' else ''))
-
     with torch.inference_mode():
         reset()
         claimed=state
         dx=displacement(previous,scene(1)) if proposed else None
         cx,side=window(first,t.search_factor)
         x=t.patch(color[1],ir[1] if t.uses_ir else None,cx,side,t.search_size)
-        stats=[] if (a.reference_write or a.check_only) else [measured('network-only',lambda _:decode(x,claimed,dx))]
+        stats=[] if (a.reference_write or a.check_only) else [measure('network-only',lambda _:decode(x,claimed,dx),device)]
         reset()
         def index(k):
             return k%(len(ids)-1)+1
@@ -177,7 +244,7 @@ def benchmark(args):
             if index(k)==1:
                 reset()
         if not (a.reference_write or a.check_only):
-            stats.append(measured('end-to-end',lambda k:step(index(k)),prepare))
+            stats.append(measure('end-to-end',lambda k:step(index(k)),device,prepare))
         reset()
         boxes=np.full((len(ids),4),np.nan,dtype=np.float32)
         boxes[0]=first
@@ -186,31 +253,8 @@ def benchmark(args):
             if p is None:
                 break
             boxes[i]=p
-        reference=a.reference/f'{a.worker}.csv'
-        if a.check_only:
-            print(f'Usable boxes: {np.isfinite(boxes).all(1).sum()}/{len(ids)}')
-            return []
-        if a.reference_write:
-            if 'A5000' not in torch.cuda.get_device_name(0):
-                raise RuntimeError('Reference generation requires an A5000.')
-            from run_tracking import write_boxes
-            reference.parent.mkdir(parents=True,exist_ok=True)
-            write_boxes(reference,ids,boxes)
-            return []
-        error=None
-        if reference.is_file():
-            with reference.open(newline='') as f:
-                rows=list(csv.DictReader(f))
-            assert [int(r['frame']) for r in rows]==ids
-            expected=np.array([[float(r[key]) if r[key] else np.nan for key in ('x','y','w','h')] for r in rows])
-            u,v=np.isfinite(boxes).all(1),np.isfinite(expected).all(1)
-            overlap=u&v
-            status='compared'
-            diff=float(np.abs(boxes[overlap]-expected[overlap]).max()) if overlap.any() else ''
-            mismatches=int((u!=v).sum())
-        else:
-            status,diff,mismatches='A5000 reference unavailable','',''
-        return [dict(**s,max_reference_px=diff,missing_box_mismatches=mismatches,reference_status=status,error=error) for s in stats]
+    return complete_rows(a, stats, ids, boxes)
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -221,6 +265,8 @@ def main():
     parser.add_argument('--sequence',type=Path,default=ROOT/'sample')
     parser.add_argument('--device',choices=('auto','cuda','cpu'),default='auto')
     parser.add_argument('--worker',choices=MODELS)
+    parser.add_argument('--models', nargs='+', choices=MODELS, default=MODELS,
+                        help='Run only these models. The default runs all nine.')
     parser.add_argument('--reference-write',action='store_true')
     parser.add_argument('--check-only',action='store_true')
     a=parser.parse_args()
@@ -234,7 +280,7 @@ def main():
         print(json.dumps(data,allow_nan=False))
         return
     rows=[]
-    for name in MODELS:
+    for name in a.models:
         command=[sys.executable,str(Path(__file__).resolve()),*sys.argv[1:],'--worker',name]
         job=subprocess.run(command,capture_output=True,text=True)
         if job.returncode==0:

@@ -7,3 +7,5 @@ This project supplies original inference adapters. Obtain the author implementat
 - [SDSTrack](https://github.com/hoqolo/SDSTrack), MIT. Preserve the [notice](licenses/SDSTrack-MIT.txt). Verify the terms associated with the specific model weights before redistribution.
 
 - [CLIP](https://github.com/openai/CLIP), MIT. Preserve the [notice](licenses/CLIP-MIT.txt) if distributing the source.
+
+- [SAM 2](https://github.com/facebookresearch/sam2), [EfficientTAM](https://github.com/yformer/EfficientTAM), and [EdgeTAM](https://github.com/facebookresearch/EdgeTAM) use Apache 2.0. The respective notices are in [licenses](licenses/). The video adapters use an RGB box prompt and convert propagated masks to boxes. Checkpoints are downloaded from the author sources and checked against the manifest.

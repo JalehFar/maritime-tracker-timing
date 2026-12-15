@@ -33,5 +33,24 @@
     "sha256": [
       "dc0fbaa9afb29f96de7470439a424e7fb9fd8f158aadd1a7aa004978c7a3dfd0"
     ]
+  },
+  "sam2_hiera_tiny.pt": {
+    "sha256": [
+      "65b50056e05bcb13694174f51bb6da89c894b57b75ccdf0ba6352c597c5d1125",
+      "94375f988270836169320bd901960c67b5770e8bef3867d70102f01a8b5ca501"
+    ],
+    "url": "https://dl.fbaipublicfiles.com/segment_anything_2/072824/sam2_hiera_tiny.pt"
+  },
+  "efficienttam_s.pt": {
+    "sha256": [
+      "2b572be30d9e96ee29c8d785fe157c6b079ede7d56fbc8a3671d4120e63c89cd"
+    ],
+    "url": "https://huggingface.co/yunyangx/efficient-track-anything/resolve/main/efficienttam_s.pt"
+  },
+  "edgetam.pt": {
+    "sha256": [
+      "ed2d4850b8792c239689b043c47046ec239b6e808a3d9b6ae676c803fd8780df"
+    ],
+    "url": "https://raw.githubusercontent.com/facebookresearch/EdgeTAM/7711e012a30a2402c4eaab637bdb00a521302c91/checkpoints/edgetam.pt"
   }
 }
